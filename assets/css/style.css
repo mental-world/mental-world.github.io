@@ -234,15 +234,14 @@ a.shake{animation:nudge .45s cubic-bezier(.36,.07,.19,.97)}
      this in step with `oy` in crop(). */
   object-fit:cover;object-position:50% 0%;
   pointer-events:none;user-select:none;-webkit-user-select:none;
+  /* the city is drawn, not loaded: before its first frame, and without
+     WebGL, the stage is plain sky */
   background:var(--hero-sky);
-  /* This is what was making the sky gap look like a different colour from the
-     film. .grain is a full-page multiply, and a plain <video> gets promoted to a
-     hardware overlay plane that the compositor draws past the blend - so the gap
-     came out grain-darkened and the film did not, and the join between them read
-     as a hard line about a dozen levels wide. No colour on either side was
-     wrong. A fractional opacity forces the video into an ordinary composited
-     layer, which the grain then multiplies like everything else. Remove this and
-     the seam comes straight back. */
+  /* .grain is a full-page multiply, and a layer the compositor promotes to its
+     own hardware plane is drawn past that blend — the old <video> was, and the
+     gap and the film then disagreed by a dozen levels. A fractional opacity
+     keeps the city in an ordinary composited layer that the grain multiplies
+     like everything else around it. */
   opacity:.999;
 }
 /* Belt and braces on the join: the gap's own paint, laid over the film's first
@@ -258,10 +257,6 @@ a.shake{animation:nudge .45s cubic-bezier(.36,.07,.19,.97)}
   -webkit-mask-image:linear-gradient(to bottom,#000 0%,rgba(0,0,0,.96) 18%,rgba(0,0,0,.78) 38%,rgba(0,0,0,.44) 62%,rgba(0,0,0,.14) 84%,transparent 100%);
   mask-image:linear-gradient(to bottom,#000 0%,rgba(0,0,0,.96) 18%,rgba(0,0,0,.78) 38%,rgba(0,0,0,.44) 62%,rgba(0,0,0,.14) 84%,transparent 100%);
 }
-.hero-video::-webkit-media-controls,
-.hero-video::-webkit-media-controls-enclosure,
-.hero-video::-webkit-media-controls-panel,
-.hero-video::-webkit-media-controls-start-playback-button{display:none!important;-webkit-appearance:none}
 
 /* ─────────── the observer above the city ───────────
    Three plates in a fixed stacking order: cloud (back) · bust · cloud (front).

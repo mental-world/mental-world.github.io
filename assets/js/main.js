@@ -440,7 +440,7 @@ function initVideoGuard() {
     });
   }, { threshold: 0 });
 
-  const watch = (v) => { if (v.id !== 'heroVideo') off.observe(v); };
+  const watch = (v) => off.observe(v);
   document.querySelectorAll('video').forEach(watch);
 
   /* §02 grows and drops its clips as the strip recycles, and §03 swaps sources
@@ -457,7 +457,7 @@ function initVideoGuard() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;
     document.querySelectorAll('video').forEach((v) => {
-      if (v.id === 'heroVideo' || v.paused) return;
+      if (v.paused) return;
       if (v.muted) v.dataset.parked = '1';
       v.pause();
     });

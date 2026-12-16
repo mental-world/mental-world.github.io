@@ -1,18 +1,19 @@
-/* Hero stage. A looping miniature city played as scenery rather than as media,
-   with three things laid over it: the events the system is watching, the
-   observer that watches them, and — once an event is opened — the feed from
-   that event and the state the model reads out of it.
+/* Hero stage. A living miniature city rendered as scenery (city.js), with
+   three things laid over it: the events the system is watching, the observer
+   that watches them, and — once an event is opened — the feed from that event
+   and the state the model reads out of it.
 
    Two pieces of real work here. Keeping the flashpoints welded to the city:
-   the film is an object-fit:cover background, so the browser crops it
-   differently at every window size; each anchor is stored as a normalised
-   point in the film's own 3840x2160 frame and re-projected through that crop
-   on resize. And placing the terminal: it has to land near the point it came
-   from, near the middle of the view, and clear of both the observer and the
-   readout, which is a small constraint problem rather than a fixed position. */
+   the city is drawn as a cover crop of a fixed 3840x2160 frame, so what is
+   visible changes at every window size; each anchor is stored as a normalised
+   point in that frame and re-projected through the crop on resize. And placing
+   the terminal: it has to land near the point it came from, near the middle of
+   the view, and clear of both the observer and the readout, which is a small
+   constraint problem rather than a fixed position. */
 
 import { SCENES } from './scenes.js';
 import { registerAudio, claimAudio } from './audio.js';
+import { createCity } from './city.js';
 
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const narrowQ = window.matchMedia('(max-width:1080px),(max-aspect-ratio:1/1)');
@@ -32,7 +33,7 @@ const EDGE = 34;   /* how close the frame may come to the window's own edges   *
 /* Where the painted city ends as a fraction of the film's height. Sampled off
    the rendered frame: scanning rows upward from the foot, this is the first one
    where more than 6% of pixels leave the cream backdrop. The last 6.7% of the
-   film is empty ground. Re-measure if city.mp4 is ever re-framed.             */
+   film is empty ground. Re-measure if the city plate is ever re-framed.       */
 const CITY_V = 0.9333;
 /* the event card's drop shadow (0 34px 70px -34px) reaches this far past its
    own border box, and it is the shadow that shows when the card overhangs      */
@@ -41,43 +42,52 @@ const SHADOW = 36;
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 
 export function initHero() {
-  const video = document.getElementById('heroVideo');
+  const canvas = document.getElementById('heroCity');
   const stage = document.getElementById('heroStage');
-  if (!video || !stage) return;
+  if (!canvas || !stage) return;
 
-  keepPlaying(video, stage);
-  initCity(video, stage);
+  const city = createCity(canvas);
+  keepRunning(city, stage);
+  initCity(filmOf(city, canvas), stage);
 }
 
-/* ── the film ─────────────────────────────────────────────── */
-function keepPlaying(video, stage) {
-  video.muted = true;
-  video.volume = 0;
-  video.defaultMuted = true;
-
-  /* some browsers refuse the first autoplay attempt; retry on the next
-     user gesture instead of silently showing a frozen frame */
-  const play = () => video.play().catch(() => {});
-  play();
-  video.addEventListener('canplay', play, { once: true });
-  ['pointerdown', 'keydown', 'touchstart'].forEach((e) =>
-    window.addEventListener(e, play, { once: true, passive: true })
-  );
-
-  /* a 4K frame is expensive to keep decoding off-screen */
+/* ── the city ─────────────────────────────────────────────── */
+/* Only animate while someone can see it. */
+function keepRunning(city, stage) {
+  if (!city) return;
   let visible = true;
-  new IntersectionObserver(
-    (es) => {
-      visible = es[0].isIntersecting;
-      if (visible) play(); else video.pause();
-    },
-    { threshold: 0 }
-  ).observe(stage);
+  const sync = () => (visible && !document.hidden ? city.start() : city.stop());
+  new IntersectionObserver((es) => { visible = es[0].isIntersecting; sync(); }, { threshold: 0 })
+    .observe(stage);
+  document.addEventListener('visibilitychange', sync);
+  city.ready.then(sync, () => {});
+}
 
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) video.pause();
-    else if (visible) play();
-  });
+/* What the hero's geometry reads off the city: the frame's size and fit, and
+   the pixels of its top row for the sky sampler. These used to come off a
+   <video>, and the field names are kept so the crop and the sampler work
+   unchanged. Without WebGL there is no city, only the sky colour, so the
+   sampler gets a swatch of that and the anchors still have a frame. */
+function filmOf(city, canvas) {
+  let image = null;
+  const ready = city
+    ? city.ready.then((im) => (image = im))
+    : Promise.resolve().then(() => {
+        const sw = document.createElement('canvas');
+        sw.width = 96; sw.height = 54; sw.naturalWidth = 96;
+        const g = sw.getContext('2d');
+        g.fillStyle = getComputedStyle(canvas).backgroundColor || '#EDE2D4';
+        g.fillRect(0, 0, 96, 54);
+        return (image = sw);
+      });
+  return {
+    el: canvas,
+    videoWidth: 3840,
+    videoHeight: 2160,
+    get readyState() { return image ? 4 : 0; },
+    source: () => image,
+    onReady: (fn) => ready.then(fn, () => {})
+  };
 }
 
 /* ── flashpoints, terminal, readout ───────────────────────── */
@@ -248,45 +258,29 @@ function initCity(video, stage) {
      source sideways as the window's aspect changes, so which part of the row is
      actually against the gap is a function of the viewport, not a constant.
 
-     Read repeatedly until it settles, rather than once. The film's top band is
-     static once it is running — across the full loop it drifts by a level or
-     two — but the *first* decoded frame does not match the rest of them, and
-     that is precisely the frame a one-shot sample on `loadeddata` would get.
-     Locking it in measured worse than the flat colour it replaced. So sampling
-     repeats until two reads agree to within a level, then stops for good; a
-     resize re-arms it, because `cover` slides the source sideways and a
-     different part of the row comes to sit against the gap.
-
-     "To within a level" and not "identically": the film's top row carries about
-     three levels of grain, which no smooth gradient reproduces and none should
-     try to. Demanding an exact repeat would keep the sampler awake chasing
-     noise. What has to be right is the local mean, and that is what settles. */
+     One read per crop is exact. The city is a still now, so its top row does
+     not drift or carry grain the way the film's did, and there is nothing to
+     settle; a resize re-reads, because `cover` slides the frame sideways and a
+     different part of the row comes to sit against the gap. */
   const SKY_N = 16;    /* stops. enough to carry the right-edge lift, few enough
                           that per-column sampling noise stays sub-perceptual  */
-  const SKY_BAND = 6;  /* stage px of film to average, measured from the seam  */
-  const SKY_EVERY = 400;    /* ms between reads; the band is not in a hurry    */
-  const SKY_WINDOW = 20000; /* stop looking after this, settled or not         */
+  const SKY_BAND = 6;  /* stage px of the frame to average, from the seam     */
   let skyKey = '';
-  let skyPrev = null;
   let skyCanvas = null;
-  let skySettled = false;
-  let skyStart = 0;
-  let skyFrame = -1;
 
-  /* the film's top row, averaged into SKY_N slices, as the browser paints it.
-     Sampled through the element rather than the source file on purpose: colour
-     management moves these numbers by two or three levels, and it is the
-     painted value the gap has to match, not the decoded one. */
+  /* the frame's top row, averaged into SKY_N slices */
   function readSky(s, ox, oy, sw) {
-    if (video.readyState < 2 || !video.videoWidth) return null;
-    /* the source rect that lands on the top SKY_BAND px of the stage. cover can
-       push the film's own top edge above the stage (oy < 0), in which case the
+    const im = video.source();
+    if (!im) return null;
+    /* the frame rect that lands on the top SKY_BAND px of the stage. cover can
+       push the frame's own top edge above the stage (oy < 0), in which case the
        row against the gap is somewhere inside the frame, not its first row. */
     const sx0 = Math.max(0, -ox / s);
     const sy0 = Math.max(0, -oy / s);
     const sw0 = Math.min(sw / s, video.videoWidth - sx0);
     const sh0 = Math.min(SKY_BAND / s, video.videoHeight - sy0);
     if (sw0 <= 0 || sh0 <= 0) return null;
+    const k = im.naturalWidth / video.videoWidth;   /* the plate may be the 1920 one */
 
     try {
       if (!skyCanvas) {
@@ -297,18 +291,17 @@ function initCity(video, stage) {
       const g = skyCanvas.getContext('2d', { willReadFrequently: true });
       /* the downscale to SKY_N x 1 is the averaging: each stop is the mean of
          its own slice of the row, which is what a gradient stop has to be */
-      g.drawImage(video, sx0, sy0, sw0, sh0, 0, 0, SKY_N, 1);
+      g.drawImage(im, sx0 * k, sy0 * k, sw0 * k, sh0 * k, 0, 0, SKY_N, 1);
       const px = g.getImageData(0, 0, SKY_N, 1).data;
-      if (!px[3]) return null;                 /* nothing decoded into it */
+      if (!px[3]) return null;
       const cols = [];
       for (let i = 0; i < SKY_N; i++) cols.push([px[i * 4], px[i * 4 + 1], px[i * 4 + 2]]);
-      /* one 1-2-1 pass. Adjacent slices differ by a level or two of pure
-         sampling noise, and a gradient that wobbles is a different artefact
-         from the one being fixed; the real feature is broad and survives it. */
+      /* one 1-2-1 pass: adjacent slices differ by a level of sampling noise,
+         and a gradient that wobbles is its own artefact */
       return cols.map((c, i) => {
         const a = cols[Math.max(0, i - 1)];
         const b = cols[Math.min(SKY_N - 1, i + 1)];
-        return c.map((_, k) => Math.round((a[k] + 2 * c[k] + b[k]) / 4));
+        return c.map((_, j) => Math.round((a[j] + 2 * c[j] + b[j]) / 4));
       });
     } catch {
       return null;                             /* tainted canvas: keep the flat fallback */
@@ -317,30 +310,13 @@ function initCity(video, stage) {
 
   function paintSky(s, ox, oy, sw) {
     const key = `${Math.round(s * 1e4)}|${Math.round(ox)}|${Math.round(oy)}|${Math.round(sw)}`;
-    if (key !== skyKey) {                      /* the crop moved: start over */
-      skyKey = key;
-      skySettled = false;
-      skyPrev = null;
-      skyFrame = -1;
-      skyStart = performance.now();   /* the window restarts with the crop */
-    }
-    if (skySettled) return;
-
+    if (key === skyKey) return;
     const cols = readSky(s, ox, oy, sw);
     if (!cols) return;
-
-    /* settled once the mean stops moving. the write is skipped too: repainting
-       the hero for a one-level change buys nothing. */
-    if (skyPrev && cols.every((c, i) => c.every((k, j) => Math.abs(k - skyPrev[i][j]) <= 1))) {
-      skySettled = true;
-      return;
-    }
-    skyPrev = cols;
-
+    skyKey = key;
     /* every stop sits at the centre of the slice it averages. No stop at 0% or
        100%: a gradient already holds its end colours flat past the outermost
-       stop, which is the correct reading of a sampled slice — extrapolating
-       into the corners would invent values the film never had. */
+       stop, which is the correct reading of a sampled slice. */
     hero.style.setProperty(
       '--hero-sky-band',
       'linear-gradient(90deg,' +
@@ -349,38 +325,6 @@ function initCity(video, stage) {
           .join(',') +
         ')'
     );
-  }
-
-  /* Drive the settling. On its own timer rather than requestVideoFrameCallback:
-     rVFC only fires for frames that are actually *presented*, and a film that is
-     decoding but not presenting — throttled tab, backgrounded compositor — then
-     never advances the loop at all. A read is skipped when currentTime has not
-     moved, so a genuinely paused film costs nothing and, more importantly, does
-     not burn the window settling on a frozen frame.
-
-     It re-reads the crop rather than calling place(), which would drag a full
-     relayout of every anchor and label behind a job that needs four numbers. */
-  let skyRunning = false;
-
-  function startSky() {
-    if (skyRunning || skySettled) return;
-    skyRunning = true;
-    skyStart = performance.now();
-    skyLoop();
-  }
-
-  function skyLoop() {
-    if (skySettled || performance.now() - skyStart > SKY_WINDOW) {
-      skyRunning = false;
-      return;
-    }
-    if (video.currentTime !== skyFrame) {      /* no new frame: nothing to learn */
-      skyFrame = video.currentTime;
-      const c = crop();
-      if (c) paintSky(c.s, c.ox, c.oy, c.w);
-      if (skySettled) { skyRunning = false; return; }
-    }
-    setTimeout(skyLoop, SKY_EVERY);
   }
 
   /* The crop the browser is currently applying, as four numbers. cover takes the
@@ -393,7 +337,7 @@ function initCity(video, stage) {
     if (!r.width || !r.height) return null;
     const vw = video.videoWidth || 3840;
     const vh = video.videoHeight || 2160;
-    const fit = getComputedStyle(video).objectFit;
+    const fit = getComputedStyle(video.el).objectFit;
     const s =
       fit === 'contain'
         ? Math.min(r.width / vw, r.height / vh)
@@ -435,7 +379,6 @@ function initCity(video, stage) {
     const r = { width: c.w, height: c.h };
     cityBot = oy + CITY_V * h;
     paintSky(s, ox, oy, r.width);
-    startSky();   /* no-op unless the crop just moved and re-armed the sampler */
 
     for (const p of points) {
       const x = ox + parseFloat(p.dataset.u) * w;
@@ -475,12 +418,9 @@ function initCity(video, stage) {
      in: the fallback's metrics are not Fraunces's, and the gap is derived from
      the difference */
   if (document.fonts) document.fonts.ready.then(place);
-  video.addEventListener('loadedmetadata', place);
-  /* metadata gives the dimensions but not a frame, and paintSky needs a frame.
-     `loadeddata` is the first moment there is one to sample — and the first
-     frame is the one that does not match the rest, so this only starts the
-     settling, it does not finish it. */
-  video.addEventListener('loadeddata', place);
+  /* the frame's size is known up front; its pixels, which paintSky reads, are
+     not until the plate has loaded */
+  video.onReady(place);
   window.addEventListener('orientationchange', () => setTimeout(place, 220));
   place();
 
@@ -1028,7 +968,7 @@ function calibrate(video, stage) {
     const w = vw * s;
     const h = vh * s;
     const u = (e.clientX - r.left - (r.width - w) * 0.5) / w;
-    const v = (e.clientY - r.top - (r.height - h)) / h;
+    const v = (e.clientY - r.top) / h;          /* top-anchored, like crop() */
     // eslint-disable-next-line no-console
     console.log(`data-u="${u.toFixed(4)}" data-v="${v.toFixed(4)}"   frame px: ${Math.round(u * vw)}, ${Math.round(v * vh)}`);
   });

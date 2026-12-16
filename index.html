@@ -109,12 +109,10 @@
   </div>
 
   <div class="hero-stage" id="heroStage">
-    <video id="heroVideo" class="hero-video"
-           src="assets/media/city.mp4"
-           autoplay loop muted playsinline preload="auto"
-           tabindex="-1" disablepictureinpicture
-           controlslist="nodownload noplaybackrate noremoteplayback"
-           aria-hidden="true"></video>
+    <!-- The city is drawn, not played: assets/js/city.js models and renders
+         it with three.js. Until the renderer is up — or if the browser has no
+         WebGL — the stage shows the plain sky colour. -->
+    <canvas id="heroCity" class="hero-video" aria-hidden="true"></canvas>
 
     <!-- The join: the gap's own colour carried a little way over the film and
          faded out, so the two never meet at a hard edge. -->
