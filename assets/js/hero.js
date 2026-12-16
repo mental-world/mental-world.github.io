@@ -387,6 +387,12 @@ function initCity(video, stage) {
       p._y = y;
       p.style.setProperty('--x', `${Math.round(x)}px`);
       p.style.setProperty('--y', `${Math.round(y)}px`);
+      /* a pane on a facade is sized in the frame's own px, so it scales with
+         the city and never spills past the face it is painted on */
+      if (p.dataset.rw) {
+        p.style.setProperty('--rw', `${(parseFloat(p.dataset.rw) * s).toFixed(1)}px`);
+        p.style.setProperty('--rh', `${(parseFloat(p.dataset.rh) * s).toFixed(1)}px`);
+      }
       /* on a very wide, very short window the crop can eat the anchor; a point
          floating off the city is worse than no point */
       const m = 26;

@@ -563,13 +563,15 @@ a.shake{animation:nudge .45s cubic-bezier(.36,.07,.19,.97)}
 .fp:hover .fp-ret,.fp:focus-visible .fp-ret,.fp.is-on .fp-ret{opacity:.92;transform:translate(-50%,-50%) rotate(0) scale(1)}
 
 /* scene three sits inside a tower, so its marker carries the room: a lit pane
-   skewed onto the facade's own plane (+11deg matches the film's isometry), a
-   little wider than the brackets so it reads as a window behind the frame */
+   skewed onto the facade's own plane. The city is a 2:1 dimetric render, so a
+   left face's horizontals fall to the right at atan(1/2) = 26.565deg;
+   the script sizes the pane (--rw, --rh) off the frame so it sits inside the
+   face. */
 .fp-room{
   /* larger than the reticle in both axes, so the brackets read as framing a
      window rather than the window reading as a fill inside the brackets */
-  width:calc(var(--d) * 1.28);height:calc(var(--d) * .86);border-radius:2px;
-  transform:translate(-50%,-50%) skewY(11deg) scale(.7);
+  width:var(--rw,calc(var(--d) * 1.28));height:var(--rh,calc(var(--d) * .86));border-radius:1px;
+  transform:translate(-50%,-50%) skewY(26.565deg) scale(.7);
   /* Lit from inside, in the cool white of an office ceiling rather than the
      amber of the marker: if the pane and the reticle burn at the same
      temperature they merge into one blob and the room stops reading as a room.
@@ -581,12 +583,12 @@ a.shake{animation:nudge .45s cubic-bezier(.36,.07,.19,.97)}
     0 2px 10px rgba(70,44,10,.28);
   opacity:0;transition:.55s cubic-bezier(.2,.8,.2,1);
 }
-.fp-win .fp-room{opacity:.78;transform:translate(-50%,-50%) skewY(11deg) scale(.86)}
+.fp-win .fp-room{opacity:.78;transform:translate(-50%,-50%) skewY(26.565deg) scale(.92)}
 /* the pool of light would flood the pane and flatten it, so this one node
    keeps its bloom tighter than the two out in the open */
 .fp-win .fp-glow{width:calc(var(--d) * 2.7);height:calc(var(--d) * 2.7)}
 .fp-win:hover .fp-room,.fp-win:focus-visible .fp-room,.fp-win.is-on .fp-room{
-  opacity:1;transform:translate(-50%,-50%) skewY(11deg) scale(1);
+  opacity:1;transform:translate(-50%,-50%) skewY(26.565deg) scale(1);
 }
 
 /* beats .fp>span on specificity, which owns top/transform for the other parts */

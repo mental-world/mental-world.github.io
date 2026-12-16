@@ -142,8 +142,11 @@
       </button>
 
       <!-- inside the tower: the marker carries a small lit window, skewed onto
-           the facade's own plane, so the room is felt before it is opened -->
-      <button class="fp fp-win" type="button" data-scene="office" data-u=".6396" data-v=".4741"
+           the facade's own plane, so the room is felt before it is opened.
+           The anchor is the middle of the grey tower's left face, and
+           data-rw / data-rh size the pane in frame px so it stays inside that
+           face (130 frame px wide) at every window size. -->
+      <button class="fp fp-win" type="button" data-scene="office" data-u=".6591" data-v=".4796" data-rw="104" data-rh="62"
               aria-label="Two folders, one carrier — open this event">
         <span class="fp-glow"></span>
         <span class="fp-room"></span>
